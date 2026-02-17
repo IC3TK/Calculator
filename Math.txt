@@ -1,0 +1,81 @@
+
+
+// The Robust Regex Approach
+
+const expression = "sin(PI / 2) + log(10) * myVariable";
+
+// 1. Get all Math member names
+const mathKeys = Object.getOwnPropertyNames(Math);
+
+// 2. Create a regex pattern: \b(sin|cos|PI|abs)\b
+// \b ensures we match "whole words" only
+const pattern = new RegExp(`\\b(${mathKeys.join('|')})\\b`, 'g');
+
+// 3. Replace matches with "Math." + the match
+const preparedExpression = expression.replace(pattern, 'Math.$1');
+
+console.log(preparedExpression); 
+// Output: "Math.sin(Math.PI / 2) + Math.log(10) * myVariable"
+
+
+
+// Potential "Trap" to Watch Out For
+
+// This says: Match the word only if it DOES NOT have a "." before it
+const pattern = new RegExp(`(?<!\\.)\\b(${mathKeys.join('|')})\\b`, 'g');
+
+
+
+// A "Cheat Code" Alternative
+
+function evaluateExpression(str, context = {}) {
+    // Destructure everything from Math into the local scope of this function
+    const { ...mathMembers } = Math;
+    
+    // Merge Math with any custom variables (like 'x' or 'y')
+    const scope = { ...mathMembers, ...context };
+    
+    // Use the constructor to create a function with those keys as arguments
+    const keys = Object.keys(scope);
+    const values = Object.values(scope);
+    const runner = new Function(...keys, `return ${str}`);
+    
+    return runner(...values);
+}
+
+console.log(evaluateExpression("sin(PI / 2)")); // 1
+
+
+
+// The "Double-Replace" Workflow
+
+let expr = "sin(PI) + Math.cos(0)";
+
+const mathKeys = Object.getOwnPropertyNames(Math).join('|');
+const pattern = new RegExp(`\\b(${mathKeys})\\b`, 'g');
+
+// Step 1: Replace
+expr = expr.replace(pattern, 'Math.$1'); 
+// Result: "Math.sin(Math.PI) + Math.Math.cos(0)"
+
+// Step 2: Clean up
+expr = expr.replace(/Math\.Math\./g, 'Math.');
+// Result: "Math.sin(Math.PI) + Math.cos(0)"
+
+
+
+// One Step Further: The "Lookbehind" Shortcut
+
+// (?<!\.) means "Not preceded by a dot"
+const pattern = new RegExp(`(?<!\\.)\\b(${mathKeys})\\b`, 'g');
+
+expr = expr.replace(pattern, 'Math.$1');
+// This will ignore "Math.cos" but catch "cos"
+
+
+
+// Next Step
+
+const mathKeys = Object.getOwnPropertyNames(Math)
+  .sort((a, b) => b.length - a.length) // Longest words first
+  .join('|');

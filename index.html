@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <!-- index.html "CalculatorPhone,My2ndVue.js,Xplossy,Vue.js,HTML" -->
+  <!-- <script src="https://unpkg.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue@2.7.11/dist/vue.js"></script> -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <style>
+  .calculator-display {
+    font-size: 2em;
+    border: 1px solid #ccc;
+    padding: 10px;
+    width: 230px;
+    text-align: right;
+    margin-bottom: 10px;
+    overflow: hidden;      /* はみ出た分を隠す */
+    text-overflow: ellipsis; /* 長すぎる場合に「...」にする（任意） */
+    white-space: nowrap;   /* 改行させない */
+  }
+  
+  .calculator-grid {
+    display: grid;
+    /* 4列の等幅ボタンを作成 */
+    grid-template-columns: repeat(3, 1fr);
+    /* ボタン同士の隙間 */
+    gap: 10px;
+    width: 250px; /* 電卓全体の幅に合わせて調整 */
+    margin-top: 10px;
+  }
+
+  .calculator-grid button {
+    padding: 20px;
+    font-size: 1.2em;
+    cursor: pointer;
+  }
+  
+  /* 特定のボタン（例えば toggleMode ボタン）に適用 */
+  .wide-pad {
+    background-color: magenta;
+    grid-column: span 2; /* 2列分使う */
+  }
+  .operator-pad {
+    background-color: darkorange;
+  }
+
+  </style>
+</head>
+<body>
+<!--
+<div>
+  <textarea id="lmnt"></textarea>
+  <input type="button" value="▶️" onclick="answer()" />
+  <textarea id="answer"></textarea>
+  <script>
+    function answer() {
+      lmnt = document.getElementById("lmnt").value;
+      //console.log(lmnt);
+      document.getElementById("answer").value = eval(lmnt);
+    }
+  </script>
+</div>
+-->
+
+<div id="app" @keyup.enter="setOperator('=')">
+  <div class="calculator-display" @click="copyToClipboard" title="クリックでコピー" style="cursor: pointer;">
+    {{ display }}
+  </div>
+
+  <div class="calculator-grid">
+    <button class="wide-pad" @click="clear">C</button>
+    <!-- <button @click="toggleMode">H</button> -->
+    <button :style="{ backgroundColor: isHex ? '#e0f7fa' : '#f0f0f0' }" @click="toggleMode">H</button>
+
+    <button @click="appendNumber(1)">1</button>
+    <button @click="appendNumber(2)">2</button>
+    <button @click="appendNumber(3)">3</button>
+
+    <button @click="appendNumber(4)">4</button>
+    <button @click="appendNumber(5)">5</button>
+    <button @click="appendNumber(6)">6</button>
+
+    <button @click="appendNumber(7)">7</button>
+    <button @click="appendNumber(8)">8</button>
+    <button @click="appendNumber(9)">9</button>
+    
+    <button class="operator-pad" :style="{ color: activeOperator === '*' ? 'red' : 'black' }" @click="setOperator('*')">*</button>
+    <button @click="appendNumber(0)">0</button>
+    <button class="operator-pad" :style="{ color: activeOperator === '/' ? 'red' : 'black' }" @click="setOperator('/')">/</button>
+    
+    <button class="operator-pad" :style="{ color: activeOperator === '+' ? 'red' : 'black' }" @click="setOperator('+')">+</button>
+    <button class="operator-pad" @click="setOperator('=')">📞</button>
+    <button class="operator-pad" :style="{ color: activeOperator === '-' ? 'red' : 'black' }" @click="setOperator('-')">-</button>
+  </div>
+  
+  <hr>
+
+  <div>
+    <h3>Google Search (History Edition)</h3>
+    <input 
+      v-model="searchQuery" 
+      @keyup.enter="search" 
+      placeholder="検索ワードを入力..."
+    >
+    <button @click="search" :disabled="!searchQuery">検索</button>
+  </div>
+
+  <div v-if="history.length > 0" style="margin-top: 20px;">
+    <h4>最近の検索履歴</h4>
+    <ul>
+      <li v-for="(item, index) in history" :key="index">
+        <span @click="reSearch(item)" style="cursor: pointer; color: blue; text-decoration: underline;">
+          {{ item }}
+        </span>
+        <button @click="removeHistory(index)" style="margin-left: 10px;">x</button>
+      </li>
+    </ul>
+    <button @click="history = []">履歴をすべて消去</button>
+  </div>
+  <p v-else>履歴はありません</p>
+</div>
+
+<script>
+Vue.createApp({
+  data() {
+    return {
+      isAccumulated: true,
+      isCalled: false,    // is the call the last operator
+      accumulator: 0,
+      register: 0,
+      activeOperator: '', // 選択中の演算子 (+, -, *, /)
+      isHex: false,       // 16進数モードかどうか
+      searchQuery: '',    // 検索窓用のデータ
+      history: []         // 検索履歴を保存する配列
+    }
+  },
+  // 1. アプリがブラウザに読み込まれた時に実行される
+  mounted() {
+    const savedHistory = localStorage.getItem('search-history');
+    if (savedHistory) {
+      // 保存時は文字列になっているので、配列に戻す
+      this.history = JSON.parse(savedHistory);
+    }
+  },
+  // 2. データの変化を監視して自動保存する
+  watch: {
+    // history 配列の中身が変わるたびにこの関数が走る
+    history: {
+      handler(newHistory) {
+        // 配列を文字列に変換してブラウザに保存
+        localStorage.setItem('search-history', JSON.stringify(newHistory));
+      },
+      deep: true // 配列の中身（要素の追加・削除）まで監視する設定
+    }
+  },
+  computed: {
+    // count や isHex が変わるたびに、自動的に計算し直される
+    display() {
+      const source = this.isAccumulated ? this.accumulator : this.register;
+
+      return this.isHex ? '0x' + source.toString(16).toUpperCase() : source.toString(10);
+    }
+  },
+  methods: {
+    appendNumber(num) {
+      // in case you dislike C to cancel repeating
+      if (this.isCalled) this.activeOperator = '';
+      
+      // 数値として計算（例：1の次に2を押したら 12 にする）
+      if (this.isAccumulated)
+        this.register = num;
+      else
+        this.register = this.register * 10 + num;
+      this.isAccumulated = false;
+    },
+    clear() {
+      this.activeOperator = '';
+      this.register = 0;
+      this.accumulator = 0;
+      this.isCalled = false;
+      this.isAccumulated = true;
+    },
+    missing() {
+      const audio = document.getElementById("SqA");
+      if (audio) {
+        audio.currentTime = 0;
+        audio.play().catch(e => {
+          // ブラウザの自動再生制限でエラーが出た場合のハンドリング
+          console.log("音声の再生がブロックされました:", e);
+        });
+      }
+    },
+    setOperator(opc) {
+      this.isCalled = opc === '='; // anything but typo (inline five equals)
+      if (!this.isAccumulated || opc === '=') {
+        const acc = this.accumulator;
+        const reg = this.register;
+  
+        switch (this.activeOperator) {
+          case '+':
+            this.accumulator = acc + reg;
+            break;
+          case '-':
+            this.accumulator = acc - reg;
+            break;
+          case '*':
+            this.accumulator = acc * reg;
+            break;
+          case '/':
+            if (reg != 0)
+              this.accumulator = acc / reg;
+            else {
+              this.accumulator = 0;
+              this.missing();
+              // document.getElementById("SqA").currentTime = 0;
+              // document.getElementById("SqA").play();
+            }
+            break;
+          case '':
+            this.accumulator = reg;
+            break;
+          default:
+            this.missing(); // unprintable error
+            return;
+        }
+      }
+      if (opc !== '=') this.activeOperator = opc;    // 演算子を記憶
+      // console.log(this.activeOperator);
+      this.isAccumulated = true;
+    },
+    toggleMode() {
+      this.isHex = !this.isHex; // モードを反転
+    },
+    async copyToClipboard() {
+      try {
+        // display（計算結果）をクリップボードに書き込む
+        await navigator.clipboard.writeText(this.display);
+        
+        // ユーザーにコピーしたことを知らせる（簡易的なアラート）
+        // もし音を鳴らしたいなら、ここでも this.missing() を使えますね！
+        alert("コピーしました: " + this.display);
+      } catch (err) {
+        console.error("コピーに失敗しました", err);
+      }
+    },
+    search() {
+      if (this.searchQuery) {
+        // 履歴の先頭に追加（重複チェック付き）
+        if (!this.history.includes(this.searchQuery)) {
+          this.history.unshift(this.searchQuery);
+        }
+        
+        const url = `https://www.google.com/search?q=${encodeURIComponent(this.searchQuery)}`;
+        window.open(url, '_blank');
+        this.searchQuery = ''; // 検索後に検索窓を空にする
+      }
+    },
+    reSearch(word) {
+      this.searchQuery = word;
+      this.search();
+    },
+    removeHistory(index) {
+      // 指定したインデックスの履歴を削除
+      this.history.splice(index, 1);
+    }
+  }
+}).mount('#app');
+</script>
+<audio id="SqA"><source src="SqA.wav" type="audio/wav" /></audio>
+</body>
+</html>
